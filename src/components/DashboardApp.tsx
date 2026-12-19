@@ -103,11 +103,33 @@ function formatActiveDate(entry: Entry) {
 }
 function Field({
   label,
+  labelColor,
+  dateToggle,
   ...props
-}: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+}: React.InputHTMLAttributes<HTMLInputElement> & {
+  label: string;
+  labelColor?: string;
+  dateToggle?: { open: boolean; onToggle: () => void; title: string };
+}) {
   return (
     <label className="field">
-      <span>{label}</span>
+      <span style={labelColor ? { color: labelColor, fontWeight: 600 } : undefined}>
+        {label}
+        {dateToggle ? (
+          <button
+            type="button"
+            className="date-edit-button"
+            title={dateToggle.title}
+            aria-label={dateToggle.title}
+            onClick={(event) => {
+              event.preventDefault();
+              dateToggle.onToggle();
+            }}
+          >
+            {dateToggle.open ? "✕" : "✎"}
+          </button>
+        ) : null}
+      </span>
       <input {...props} />
     </label>
   );
@@ -1340,6 +1362,9 @@ function Editor({
         ]
       : SERVICE_OPTIONS;
   });
+  const [showAdvanceDate, setShowAdvanceDate] = useState(false);
+  const [showCommissionDate, setShowCommissionDate] = useState(false);
+  const [showStartedDate, setShowStartedDate] = useState(false);
   const rememberService = (value: string) => {
     const service = value.trim();
     if (!service || serviceOptions.includes(service)) return;
@@ -1383,7 +1408,23 @@ function Editor({
             </datalist>
           </label>
           <label className="field">
-            <span>Status</span>
+            <span>
+              Status
+              {form.startedDate ? (
+                <button
+                  type="button"
+                  className="date-edit-button"
+                  title="Edit work started date"
+                  aria-label="Edit work started date"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setShowStartedDate((value) => !value);
+                  }}
+                >
+                  {showStartedDate ? "✕" : "✎"}
+                </button>
+              ) : null}
+            </span>
             <select
               value={form.status}
               onChange={(event) =>
@@ -1397,22 +1438,32 @@ function Editor({
           </label>
           <Field
             label="Deal amount"
+            labelColor="#92400e"
             type="number"
             value={form.deal || ""}
             onChange={(event) => update("deal", Number(event.target.value))}
           />
           <Field
             label="Advance paid"
+            labelColor="#1d4ed8"
+            dateToggle={{
+              open: showAdvanceDate,
+              onToggle: () => setShowAdvanceDate((value) => !value),
+              title: "Edit advance date",
+            }}
             type="number"
             value={form.advance || ""}
             onChange={(event) => update("advance", Number(event.target.value))}
           />
-          <Field
-            label="Advance date"
-            type="date"
-            value={form.advanceDate || ""}
-            onChange={(event) => update("advanceDate", event.target.value)}
-          />
+          {showAdvanceDate && (
+            <Field
+              label="Advance date"
+              labelColor="#1d4ed8"
+              type="date"
+              value={form.advanceDate || ""}
+              onChange={(event) => update("advanceDate", event.target.value)}
+            />
+          )}
           {selected && (
             <Field
               label="Remaining due (£)"
@@ -1441,21 +1492,31 @@ function Editor({
           />
           <Field
             label="Commission"
+            labelColor="#7e22ce"
+            dateToggle={{
+              open: showCommissionDate,
+              onToggle: () => setShowCommissionDate((value) => !value),
+              title: "Edit commission date",
+            }}
             type="number"
             value={form.commission || ""}
             onChange={(event) =>
               update("commission", Number(event.target.value))
             }
           />
-          <Field
-            label="Commission date"
-            type="date"
-            value={form.commissionDate || ""}
-            onChange={(event) => update("commissionDate", event.target.value)}
-          />
-          {form.startedDate ? (
+          {showCommissionDate && (
+            <Field
+              label="Commission date"
+              labelColor="#7e22ce"
+              type="date"
+              value={form.commissionDate || ""}
+              onChange={(event) => update("commissionDate", event.target.value)}
+            />
+          )}
+          {form.startedDate && showStartedDate ? (
             <Field
               label="Work started"
+              labelColor="#0f766e"
               type="date"
               value={form.startedDate}
               onChange={(event) => update("startedDate", event.target.value)}
@@ -1695,6 +1756,13 @@ function RefundDialog({
 }) {
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today());
+  const maxRefund = retained(entry);
+  const refundError =
+    amount !== "" && Number(amount) > maxRefund
+      ? `Refund cannot be more than ${money(maxRefund)} (amount received so far).`
+      : amount !== "" && Number(amount) <= 0
+        ? "Enter an amount more than £0."
+        : "";
   return (
     <div className="modal-backdrop">
       <section className="modal narrow">
@@ -1719,11 +1787,15 @@ function RefundDialog({
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
         />
+        <div className="due-box">
+          Received so far <b>{money(maxRefund)}</b>
+        </div>
+        {refundError ? <p className="form-error">{refundError}</p> : null}
         <div className="modal-actions">
           <button onClick={onClose}>Cancel</button>
           <button
             className="danger"
-            disabled={saving || !Number.isFinite(Number(amount)) || Number(amount) <= 0}
+            disabled={saving || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || Number(amount) > maxRefund}
             onClick={() => void onSave(Number(amount), date)}
           >
             {saving ? "Saving..." : "Save refund"}

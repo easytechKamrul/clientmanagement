@@ -182,3 +182,7 @@ button { cursor: pointer; }
 .half-toggle button { border: 0; background: var(--paper); color: var(--muted); padding: 8px 12px; font-size: 12px; font-weight: 800; }
 .half-toggle button.active { background: var(--ink); color: #f6f4ed; }
 .followup-more { margin: 14px 0 0; font-size: 12px; font-weight: 700; }
+
+.date-edit-button{margin-left:6px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:0 5px;font-size:11px;line-height:16px;cursor:pointer;color:#475569;vertical-align:middle}
+.date-edit-button:hover{color:#0f172a;border-color:#94a3b8}
+.form-error{color:#b91c1c;font-size:13px;font-weight:600;margin:8px 0 0}

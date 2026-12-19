@@ -5,8 +5,9 @@ import Link from "next/link";
 import useSWR from "swr";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { FaBars, FaTimes } from "react-icons/fa";
-import { firebaseAuth, allowedAdminEmail } from "@/lib/firebase-client";
-import { api } from "@/lib/client-api";
+import { firebaseAuth } from "@/lib/firebase-client";
+import { api, verifyAdmin } from "@/lib/client-api";
+import { useIdleSignOut } from "@/lib/useIdleSignOut";
 import { money } from "@/lib/money";
 
 type NotificationStatus = "sent" | "failed";
@@ -82,12 +83,13 @@ export default function NotificationsPage() {
   const pageSize = 15;
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(firebaseAuth, (user) => {
-      if (!user || !allowedAdminEmail(user.email)) window.location.replace("/login");
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+      if (!user || !(await verifyAdmin())) window.location.replace("/login");
       else setAuthorized(true);
     });
     return unsubscribe;
   }, []);
+  useIdleSignOut(authorized);
 
   const filtered = useMemo(() => {
     return notifications.filter((item) => {

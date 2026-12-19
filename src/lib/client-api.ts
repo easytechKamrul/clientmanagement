@@ -7,3 +7,7 @@ export async function api<T>(path: string, init: RequestInit = {}) {
   if (!response.ok) throw new Error(data.message || 'Request failed');
   return data as T;
 }
+
+export async function verifyAdmin() {
+  try { await api('/auth/me'); return true; } catch { return false; }
+}

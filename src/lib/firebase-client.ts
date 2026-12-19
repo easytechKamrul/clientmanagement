@@ -17,6 +17,3 @@ export const firebaseAuth = getAuth(firebaseApp);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export function allowedAdminEmail(email?: string | null) {
-  return !!email && (process.env.NEXT_PUBLIC_ADMIN_EMAILS || '').split(',').map((item) => item.trim().toLowerCase()).includes(email.trim().toLowerCase());
-}

@@ -4,16 +4,16 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import Link from 'next/link';
 import Image from 'next/image';
-import { firebaseAuth, googleProvider, allowedAdminEmail } from '@/lib/firebase-client';
-import { api } from '@/lib/client-api';
+import { firebaseAuth, googleProvider } from '@/lib/firebase-client';
+import { api, verifyAdmin } from '@/lib/client-api';
 
 export default function AdminLoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(firebaseAuth, (user) => {
-      if (user && allowedAdminEmail(user.email)) window.location.replace('/dashboard');
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+      if (user && (await verifyAdmin())) window.location.replace('/dashboard');
     });
     return unsubscribe;
   }, []);
@@ -23,11 +23,12 @@ export default function AdminLoginPage() {
     setError('');
     try {
       const result = await signInWithPopup(firebaseAuth, googleProvider);
-      if (!allowedAdminEmail(result.user.email)) {
+      try {
+        await api('/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken: await result.user.getIdToken() }) });
+      } catch {
         await signOut(firebaseAuth);
         throw new Error('Only authorised Google admin accounts can sign in.');
       }
-      await api('/auth/firebase', { method: 'POST', body: JSON.stringify({ idToken: await result.user.getIdToken() }) });
       window.location.replace('/dashboard');
     } catch (value) {
       setError(value instanceof Error ? value.message : 'Google sign-in failed.');

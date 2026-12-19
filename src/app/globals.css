@@ -164,3 +164,21 @@ button { cursor: pointer; }
 .monthly-mobile-list { display: none; }
 .monthly-details-toggle { display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; }.monthly-details-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); cursor: pointer; }
 @media (max-width: 800px) { .sidebar { display: none; }.content { padding: 28px 16px; }.content header { align-items: start; flex-direction: column; }.content header .primary { align-self: stretch; }.stats { grid-template-columns: 1fr; }.table-wrap { padding: 12px; overflow-x: auto; }.toolbar { align-items: stretch; flex-direction: column; }.followup { grid-template-columns: 1fr auto; }.followup .success { grid-column: 1 / -1; }.form-grid { grid-template-columns: 1fr; }.field.wide { grid-column: auto; }.modal { padding: 18px; }.modal-actions { flex-wrap: wrap; }.modal-actions .danger { margin-right: 0; }.detail-money { gap: 5px; }.detail-money div { padding: 9px; }.monthly-details .monthly-table-wrap { display: none; }.monthly-details .monthly-mobile-list { display: grid; gap: 10px; }.monthly-mobile-card { display: grid; gap: 12px; min-width: 0; padding: 14px; background: var(--background); border: 1px solid var(--line); border-radius: 8px; }.monthly-mobile-meta { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }.monthly-mobile-meta span { overflow-wrap: anywhere; }.monthly-detail-heading { align-items: start; flex-direction: column; gap: 4px; }.monthly-detail-heading span { text-align: left; } }
+
+/* Monthly details colours — strong, readable, one colour per money type */
+.money-deal { color: #7a3b06 !important; font-weight: 800; }
+.money-advance { color: #0b5fa5 !important; font-weight: 800; }
+.money-received { color: #1d6b4f !important; font-weight: 800; }
+.money-net { color: #14532d !important; font-weight: 800; }
+.money-refund { color: #a31621 !important; font-weight: 800; }
+.money-commission { color: #6d28a8 !important; font-weight: 800; }
+.money-due { color: #b3261e !important; font-weight: 800; }
+.money-balance { color: #0f4c5c !important; font-weight: 800; }
+.pay-type { display: inline-block; border-radius: 99px; padding: 4px 9px; font-size: 10px; font-weight: 800; white-space: nowrap; }
+.pay-type-advance { background: #dbeafe; color: #0b4f8a; }
+.pay-type-later-payment { background: #d9eee3; color: #14532d; }
+.pay-type-refund { background: #f6dedd; color: #8f1d1d; }
+.half-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: 0 0 auto; }
+.half-toggle button { border: 0; background: var(--paper); color: var(--muted); padding: 8px 12px; font-size: 12px; font-weight: 800; }
+.half-toggle button.active { background: var(--ink); color: #f6f4ed; }
+.followup-more { margin: 14px 0 0; font-size: 12px; font-weight: 700; }

@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { allowedAdminEmail, verifyIdToken } from './firebase-admin';
-import { verifyToken } from './jwt';
 
 export async function requireAdmin(request: NextRequest) {
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
@@ -12,6 +11,6 @@ export async function requireAdmin(request: NextRequest) {
     return { userId: email };
   } catch (error) {
     if (error instanceof Error && error.message === 'FORBIDDEN') throw error;
-    try { return verifyToken(token); } catch { throw new Error('UNAUTHORIZED'); }
+    throw new Error('UNAUTHORIZED');
   }
 }

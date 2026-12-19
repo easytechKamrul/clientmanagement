@@ -13,6 +13,11 @@ export interface IEntryUpdate {
   description: string;
 }
 
+export interface IDealAdjustment {
+  date: string;
+  amount: number;
+}
+
 export interface IEntry extends Document {
   date: string;
   updateHistory: IEntryUpdate[];
@@ -29,6 +34,9 @@ export interface IEntry extends Document {
   phone?: string;
   notes?: string;
   startedDate?: string;
+  commissionDate?: string;
+  advanceDate?: string;
+  dealAdjustments: IDealAdjustment[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +44,11 @@ export interface IEntry extends Document {
 const paymentSchema = new Schema<IPayment>({
   date: { type: String, required: true },
   amount: { type: Number, required: true, min: 0 }
+}, { _id: false });
+
+const dealAdjustmentSchema = new Schema<IDealAdjustment>({
+  date: { type: String, required: true },
+  amount: { type: Number, required: true }
 }, { _id: false });
 
 const updateSchema = new Schema<IEntryUpdate>({
@@ -58,9 +71,12 @@ const entrySchema = new Schema<IEntry>({
   email: { type: String, default: '', trim: true },
   phone: { type: String, default: '', trim: true },
   notes: { type: String, default: '', trim: true },
-  startedDate: String
+  startedDate: String,
+  commissionDate: String,
+  advanceDate: String,
+  dealAdjustments: { type: [dealAdjustmentSchema], default: [] },
 }, { timestamps: true });
 
-if (models.Entry && (!models.Entry.schema.path('updateHistory') || !models.Entry.schema.path('refunds'))) delete models.Entry;
+if (models.Entry && (!models.Entry.schema.path('updateHistory') || !models.Entry.schema.path('refunds') || !models.Entry.schema.path('commissionDate') || !models.Entry.schema.path('advanceDate') || !models.Entry.schema.path('dealAdjustments'))) delete models.Entry;
 
 export default models.Entry || model<IEntry>('Entry', entrySchema);

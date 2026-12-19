@@ -23,5 +23,5 @@ export function allowedAdminEmail(email?: string | null) {
 }
 
 export async function verifyIdToken(token: string) {
-  return adminAuth().verifyIdToken(token);
+  return adminAuth().verifyIdToken(token, true);
 }

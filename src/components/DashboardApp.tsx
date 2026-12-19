@@ -3,15 +3,21 @@
 import type React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FaBars, FaTimes } from "react-icons/fa";
 import useSWR from "swr";
 import LedgerLoading from "@/components/LedgerLoading";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { firebaseAuth, allowedAdminEmail } from "@/lib/firebase-client";
-import { api } from "@/lib/client-api";
+import { firebaseAuth } from "@/lib/firebase-client";
+import { api, verifyAdmin } from "@/lib/client-api";
+import { useIdleSignOut } from "@/lib/useIdleSignOut";
 import { Entry, EntryInput, EntryStatus, STATUSES } from "@/types";
 import {
+  advanceDateOf,
+  commissionDateOf,
+  commissionInMonth,
+  dealInMonth,
+  jobDate,
   money,
   monthKey,
   monthName,
@@ -134,15 +140,18 @@ export default function DashboardApp({ view }: Props) {
     window.dispatchEvent(new CustomEvent("dashboard-filter", { detail: value }));
   };
   const [form, setForm] = useState<EntryInput>(blank);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(firebaseAuth, (user) => {
-      if (!user || !allowedAdminEmail(user.email))
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+      if (!user || !(await verifyAdmin()))
         window.location.replace("/login");
       else setAuthorized(true);
     });
     return unsubscribe;
   }, []);
+  useIdleSignOut(authorized);
 
   const filtered = useMemo(() => {
     const result = entries.filter(
@@ -197,12 +206,17 @@ export default function DashboardApp({ view }: Props) {
       email: entry.email || "",
       phone: entry.phone || "",
       notes: entry.notes || "",
+      commissionDate: entry.commission > 0 ? commissionDateOf(entry) : "",
+      advanceDate: entry.advance > 0 ? advanceDateOf(entry) : "",
     });
     setSelected(entry);
     setModal("edit");
   };
   const save = async () => {
-    if (!form.client.trim()) return;
+    if (!form.client.trim() || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
     const data = { ...form, service: form.service.trim() || "Not set" };
     const result = selected
       ? await api<Entry>(`/entries/${selected._id}`, {
@@ -219,7 +233,12 @@ export default function DashboardApp({ view }: Props) {
         : [result, ...current],
       { revalidate: false },
     );
+    setSelected(result);
     setModal(null);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
   const remove = async () => {
     if (!selected || !confirm("Delete this entry?")) return;
@@ -242,7 +261,10 @@ export default function DashboardApp({ view }: Props) {
     );
   };
   const pay = async (amount: number, date: string) => {
-    if (!selected) return;
+    if (!selected || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
     const result = await api<Entry>(`/entries/${selected._id}/payments`, {
       method: "POST",
       body: JSON.stringify({ amount, date }),
@@ -253,9 +275,16 @@ export default function DashboardApp({ view }: Props) {
       { revalidate: false },
     );
     setModal(null);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
   const refund = async (amount: number, date: string) => {
-    if (!selected) return;
+    if (!selected || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
     const result = await api<Entry>(`/entries/${selected._id}/refunds`, {
       method: "POST",
       body: JSON.stringify({ amount, date }),
@@ -267,6 +296,10 @@ export default function DashboardApp({ view }: Props) {
     );
     setSelected(result);
     setModal("details");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   if (!authorized || loading) return <LedgerLoading view={view} />;
@@ -449,6 +482,7 @@ export default function DashboardApp({ view }: Props) {
           setForm={setForm}
           selected={selected}
           onSave={save}
+          saving={saving}
           onDelete={remove}
           onClose={() => setModal(null)}
         />
@@ -464,10 +498,10 @@ export default function DashboardApp({ view }: Props) {
         />
       ) : null}
       {modal === "pay" && selected ? (
-        <Payment entry={selected} onClose={() => setModal(null)} onSave={pay} />
+        <Payment entry={selected} onClose={() => setModal(null)} onSave={pay} saving={saving} />
       ) : null}
       {modal === "refund" && selected ? (
-        <RefundDialog entry={selected} onClose={() => setModal("details")} onSave={refund} />
+        <RefundDialog entry={selected} onClose={() => setModal("details")} onSave={refund} saving={saving} />
       ) : null}
     </div>
   );
@@ -488,6 +522,9 @@ function Overview({
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [showMonthlyDetails, setShowMonthlyDetails] = useState(true);
+  const [half, setHalf] = useState<"first" | "second">(() =>
+    Number(today().slice(5, 7)) <= 6 ? "first" : "second",
+  );
   useEffect(() => {
     const handleFilter = (event: Event) => setStatusFilter((event as CustomEvent<string>).detail);
     window.addEventListener("dashboard-filter", handleFilter);
@@ -501,7 +538,10 @@ function Overview({
     ...new Set(
       filteredEntries
         .flatMap((entry) => [
-          entry.date,
+          jobDate(entry),
+          commissionDateOf(entry),
+          advanceDateOf(entry),
+          ...(entry.dealAdjustments || []).map((adj) => adj.date),
           ...entry.payments.map((payment) => payment.date),
           ...(entry.refunds || []).map((refund) => refund.date),
         ])
@@ -511,25 +551,36 @@ function Overview({
   ]
     .sort()
     .reverse();
-  const scoped =
-    month === "all"
-      ? filteredEntries
-      : filteredEntries.filter((entry) => monthKey(entry.date) === month);
-  const active = scoped.filter(
-    (entry) => !["Pending", "Cancelled"].includes(entry.status),
+  const isActive = (entry: Entry) =>
+    !["Pending", "Cancelled"].includes(entry.status);
+  const inJobMonth = (entry: Entry) =>
+    month === "all" || monthKey(jobDate(entry)) === month;
+  const activeJobs = filteredEntries.filter(
+    (entry) => isActive(entry) && inJobMonth(entry),
   );
-  const dueEntries = active.filter((entry) =>
+  const active = filteredEntries.filter(
+    (entry) =>
+      isActive(entry) &&
+      (inJobMonth(entry) ||
+        (entry.dealAdjustments || []).some(
+          (adj) => monthKey(adj.date) === month,
+        )),
+  );
+  const dueEntries = activeJobs.filter((entry) =>
     ["Progress", "Due Later"].includes(entry.status),
   );
-  const deal = active.reduce((sum, entry) => sum + n(entry.deal), 0);
-  const commission = active.reduce(
-    (sum, entry) => sum + n(entry.commission),
+  const deal = filteredEntries.reduce(
+    (sum, entry) => sum + dealInMonth(entry, month),
+    0,
+  );
+  const commission = filteredEntries.reduce(
+    (sum, entry) => sum + commissionInMonth(entry, month),
     0,
   );
   const receivedInMonth = filteredEntries.reduce(
       (sum, entry) =>
         sum +
-        (month === "all" || monthKey(entry.date) === month
+        (month === "all" || monthKey(advanceDateOf(entry)) === month
           ? n(entry.advance)
           : 0) +
         entry.payments.reduce(
@@ -552,16 +603,16 @@ function Overview({
   const netReceivedInMonth = receivedInMonth - refundsInMonth;
   const netBalance = netReceivedInMonth - commission;
   const due = dueEntries.reduce((sum, entry) => sum + remaining(entry), 0);
-  const owing = dueEntries
+  const owingAll = dueEntries
     .filter((entry) => remaining(entry) > 0)
-    .sort((a, b) => remaining(b) - remaining(a))
-    .slice(0, 6);
+    .sort((a, b) => remaining(b) - remaining(a));
+  const owing = owingAll.slice(0, 6);
   const monthlyPayments = filteredEntries
     .flatMap((entry) => [
-      ...(month === "all" || monthKey(entry.date) === month
+      ...(month === "all" || monthKey(advanceDateOf(entry)) === month
         ? [{
             key: `${entry._id}-advance`,
-            date: entry.date,
+            date: advanceDateOf(entry),
             client: entry.client,
             service: entry.service,
             type: "Advance",
@@ -591,11 +642,18 @@ function Overview({
     ])
     .filter((payment) => payment.amount !== 0)
     .sort((a, b) => b.date.localeCompare(a.date));
-  const byMonth = monthKeys
+  const latestYear = monthKeys.length
+    ? Math.max(...monthKeys.map((key) => Number(key.slice(0, 4))))
+    : Number(today().slice(0, 4));
+  const halfMonths = (half === "first" ? [1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12]).map(
+    (m) => `${latestYear}-${String(m).padStart(2, "0")}`,
+  );
+  const byMonth = halfMonths
+    .filter((key) => monthKeys.includes(key))
     .map((key) => {
       const monthEntries = filteredEntries.filter(
         (entry) =>
-          monthKey(entry.date) === key &&
+          monthKey(jobDate(entry)) === key &&
           !["Pending", "Cancelled"].includes(entry.status),
       );
       const jobs = monthEntries.length;
@@ -605,7 +663,7 @@ function Overview({
       const collected = filteredEntries.reduce(
         (sum, entry) =>
           sum +
-          (monthKey(entry.date) === key ? n(entry.advance) : 0) +
+          (monthKey(advanceDateOf(entry)) === key ? n(entry.advance) : 0) +
           entry.payments
             .filter((payment) => monthKey(payment.date) === key)
             .reduce((paymentSum, payment) => paymentSum + n(payment.amount), 0) -
@@ -614,16 +672,15 @@ function Overview({
             .reduce((refundSum, refund) => refundSum + n(refund.amount), 0),
         0,
       );
-      const monthDeal = monthEntries.reduce(
-        (sum, entry) => sum + n(entry.deal),
+      const monthDeal = filteredEntries.reduce(
+        (sum, entry) => sum + dealInMonth(entry, key),
         0,
       );
       const monthDue = monthEntries
         .filter((entry) => ["Progress", "Due Later"].includes(entry.status))
         .reduce((sum, entry) => sum + remaining(entry), 0);
       return { key, jobs, done, collected, monthDeal, monthDue };
-    })
-    .slice(0, 6);
+    });
   const peak = Math.max(1, ...byMonth.map((item) => item.jobs));
   return (
     <section className="stack">
@@ -646,7 +703,7 @@ function Overview({
         <article>
           <span>Active deal amount</span>
           <strong>{money(deal)}</strong>
-          <small>{active.length} active jobs</small>
+          <small>{activeJobs.length} active jobs</small>
         </article>
         <article className="green">
           <span>Net received</span>
@@ -656,7 +713,7 @@ function Overview({
         <article className="red">
           <span>Remaining due</span>
           <strong>{money(due)}</strong>
-          <small>{owing.length} clients owing</small>
+          <small>{owingAll.length} clients owing</small>
         </article>
         <button className="add-entry-stat" onClick={onAdd}>
           <span>+</span>
@@ -675,31 +732,31 @@ function Overview({
           </div>
           <dl className="money-summary">
             <div>
-              <dt>Deal amount</dt>
+              <dt className="money-deal">Deal amount</dt>
               <dd>{money(deal)}</dd>
             </div>
             <div>
-              <dt>Gross received</dt>
+              <dt className="money-received">Gross received</dt>
               <dd className="green-text">{money(receivedInMonth)}</dd>
             </div>
             <div>
-              <dt>Refunds</dt>
+              <dt className="money-refund">Refunds</dt>
               <dd className="red-text">− {money(refundsInMonth)}</dd>
             </div>
             <div>
-              <dt>Net received</dt>
+              <dt className="money-net">Net received</dt>
               <dd className="green-text">{money(netReceivedInMonth)}</dd>
             </div>
             <div>
-              <dt>Agent commission</dt>
+              <dt className="money-commission">Agent commission</dt>
               <dd>− {money(commission)}</dd>
             </div>
             <div>
-              <dt>Due to collect</dt>
+              <dt className="money-due">Due to collect</dt>
               <dd className="red-text">{money(due)}</dd>
             </div>
             <div>
-              <dt>Net balance</dt>
+              <dt className="money-balance">Net balance</dt>
               <dd className={netBalance >= 0 ? "green-text" : "red-text"}>{money(netBalance)}</dd>
             </div>
           </dl>
@@ -711,6 +768,22 @@ function Overview({
               <p className="muted">
                 Jobs finished and money collected in each month.
               </p>
+            </div>
+            <div className="half-toggle" role="group" aria-label="Months shown">
+              <button
+                type="button"
+                className={half === "first" ? "active" : ""}
+                onClick={() => setHalf("first")}
+              >
+                Jan – Jun
+              </button>
+              <button
+                type="button"
+                className={half === "second" ? "active" : ""}
+                onClick={() => setHalf("second")}
+              >
+                Jul – Dec
+              </button>
             </div>
           </div>
           <div className="month-list">
@@ -742,12 +815,14 @@ function Overview({
                     </i>
                   </div>
                   <small>
-                    Deal {money(item.monthDeal)} · Due {money(item.monthDue)}
+                    <span className="money-deal">Deal {money(item.monthDeal)}</span>
+                    {" · "}
+                    <span className="money-due">Due {money(item.monthDue)}</span>
                   </small>
                 </div>
               ))
             ) : (
-              <p className="empty">No monthly records yet.</p>
+              <p className="empty">No monthly records in this half of the year yet.</p>
             )}
           </div>
         </section>
@@ -770,7 +845,7 @@ function Overview({
         <div className="monthly-detail-block">
           <div className="monthly-detail-heading">
             <h3>Work and balances</h3>
-            <span>{active.length} jobs · {money(deal)} deal · {money(commission)} commission</span>
+            <span>{activeJobs.length} jobs · {money(deal)} deal · {money(commission)} commission</span>
           </div>
           {active.length ? (
             <>
@@ -782,11 +857,11 @@ function Overview({
                 <tbody>
                   {active.map((entry) => (
                     <tr key={entry._id}>
-                      <td>{prettyDate(entry.date)}</td>
+                      <td>{prettyDate(jobDate(entry))}</td>
                       <td><b>{entry.client}</b><small>{entry.service}</small></td>
                       <td>{entry.status}</td>
-                      <td>{money(entry.deal)}</td>
-                      <td>{money(entry.commission)}</td>
+                      <td className="money-deal">{money(dealInMonth(entry, month))}</td>
+                      <td className="money-commission">{commissionInMonth(entry, month) ? money(entry.commission) : "—"}</td>
                       <td className={remaining(entry) ? "red-text" : "green-text"}>{money(remaining(entry))}</td>
                     </tr>
                   ))}
@@ -801,17 +876,17 @@ function Overview({
                     <span className="badge">{entry.status}</span>
                   </div>
                   <div className="monthly-mobile-meta">
-                    <span>{prettyDate(entry.date)}</span>
+                    <span>{prettyDate(jobDate(entry))}</span>
                     <span>{entry.service}</span>
                   </div>
                   <dl className="mobile-entry-values">
                     <div>
-                      <dt>Deal</dt>
-                      <dd>{money(entry.deal)}</dd>
+                      <dt className="money-deal">Deal</dt>
+                      <dd className="money-deal">{money(dealInMonth(entry, month))}</dd>
                     </div>
                     <div>
-                      <dt>Commission</dt>
-                      <dd>{money(entry.commission)}</dd>
+                      <dt className="money-commission">Commission</dt>
+                      <dd className="money-commission">{commissionInMonth(entry, month) ? money(entry.commission) : "—"}</dd>
                     </div>
                     <div>
                       <dt>Current due</dt>
@@ -845,7 +920,7 @@ function Overview({
                     <tr key={payment.key}>
                       <td>{prettyDate(payment.date)}</td>
                       <td><b>{payment.client}</b><small>{payment.service}</small></td>
-                      <td>{payment.type}</td>
+                      <td><span className={`pay-type pay-type-${payment.type.toLowerCase().replace(" ", "-")}`}>{payment.type}</span></td>
                       <td className={payment.amount < 0 ? "red-text" : "green-text"}>
                         {payment.amount < 0 ? "− " : ""}{money(Math.abs(payment.amount))}
                       </td>
@@ -867,7 +942,7 @@ function Overview({
                   <dl className="mobile-entry-values">
                     <div>
                       <dt>Payment type</dt>
-                      <dd>{payment.type}</dd>
+                      <dd><span className={`pay-type pay-type-${payment.type.toLowerCase().replace(" ", "-")}`}>{payment.type}</span></dd>
                     </div>
                     <div>
                       <dt>Amount</dt>
@@ -900,7 +975,7 @@ function Overview({
                 <div>
                   <b>{entry.client}</b>
                   <small>
-                    {entry.service} · {prettyDate(entry.date)}
+                    {entry.service} · {prettyDate(jobDate(entry))}
                   </small>
                 </div>
                 <strong>{money(remaining(entry))}</strong>
@@ -909,6 +984,11 @@ function Overview({
                 </button>
               </div>
             ))}
+            {owingAll.length > owing.length && (
+              <p className="muted followup-more">
+                +{owingAll.length - owing.length} more clients owing
+              </p>
+            )}
           </div>
         ) : (
           <p className="empty">Everyone has paid in full.</p>
@@ -946,10 +1026,12 @@ function Ledger({
   onStart: (entry: Entry) => void;
 }) {
   const printReport = () => {
+    const esc = (value: unknown) =>
+      String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const rows = entries
       .map(
         (entry) =>
-          `<tr><td>${formatActiveDate(entry)}</td><td>${entry.client}</td><td>${entry.service}</td><td>${entry.status}</td><td>${money(entry.deal)}</td><td>${entry.status === "Pending" ? "-" : money(remaining(entry))}</td><td>${entry.reference || "-"}</td><td>${entry.phone || "-"}</td></tr>`,
+          `<tr><td>${esc(formatActiveDate(entry))}</td><td>${esc(entry.client)}</td><td>${esc(entry.service)}</td><td>${esc(entry.status)}</td><td>${money(entry.deal)}</td><td>${entry.status === "Pending" ? "-" : money(remaining(entry))}</td><td>${esc(entry.reference || "-")}</td><td>${esc(entry.phone || "-")}</td></tr>`,
       )
       .join("");
     const printWindow = window.open("", "_blank");
@@ -1102,13 +1184,14 @@ function Ledger({
                     {entry.status === "Pending" || due === 0 ? "-" : money(due)}
                   </td>
                   <td className="actions">
-                    {entry.status === "Pending" ? (
+                    {entry.status === "Pending" && (
                       <button onClick={() => onStart(entry)}>Start</button>
-                    ) : due ? (
+                    )}
+                    {["Progress", "Due Later", "Complete"].includes(entry.status) && (
                       <button className="success" onClick={() => onPay(entry)}>
                         Add money
                       </button>
-                    ) : null}
+                    )}
                     <button onClick={() => onDetails(entry)}>Details</button>
                     <button onClick={() => onEdit(entry)}>Edit</button>
                   </td>
@@ -1118,7 +1201,7 @@ function Ledger({
           </tbody>
           <tfoot>
             <tr>
-              <th colSpan={4}>Total</th>
+              <th colSpan={4}>Total (all shown, incl. pending &amp; cancelled)</th>
               <th>{money(totalDeal)}</th>
               <th className="red-text">{money(totalDue)}</th>
               <th />
@@ -1148,7 +1231,7 @@ function Ledger({
               </dl>
               <div className="tablet-entry-meta">
                 <div>
-                  <small>Work date</small>
+                  <small>Entry date</small>
                   <span>{prettyDate(entry.date)}</span>
                 </div>
                 <div>
@@ -1159,13 +1242,14 @@ function Ledger({
                 </div>
               </div>
               <div className="tablet-entry-actions">
-                {entry.status === "Pending" ? (
+                {entry.status === "Pending" && (
                   <button onClick={() => onStart(entry)}>Start</button>
-                ) : remaining(entry) > 0 ? (
+                )}
+                {["Progress", "Due Later", "Complete"].includes(entry.status) && (
                   <button className="success" onClick={() => onPay(entry)}>
                     Add money
                   </button>
-                ) : null}
+                )}
                 <button onClick={() => onDetails(entry)}>Details</button>
                 <button onClick={() => onEdit(entry)}>Edit</button>
               </div>
@@ -1215,6 +1299,7 @@ function Editor({
   setForm,
   selected,
   onSave,
+  saving,
   onDelete,
   onClose,
 }: {
@@ -1222,6 +1307,7 @@ function Editor({
   setForm: React.Dispatch<React.SetStateAction<EntryInput>>;
   selected: Entry | null;
   onSave: () => void;
+  saving: boolean;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -1270,7 +1356,7 @@ function Editor({
         </div>
         <div className="form-grid">
           <Field
-            label="Working date"
+            label="Entry date"
             type="date"
             value={form.date}
             disabled={Boolean(selected)}
@@ -1321,6 +1407,12 @@ function Editor({
             value={form.advance || ""}
             onChange={(event) => update("advance", Number(event.target.value))}
           />
+          <Field
+            label="Advance date"
+            type="date"
+            value={form.advanceDate || ""}
+            onChange={(event) => update("advanceDate", event.target.value)}
+          />
           {selected && (
             <Field
               label="Remaining due (£)"
@@ -1356,6 +1448,20 @@ function Editor({
             }
           />
           <Field
+            label="Commission date"
+            type="date"
+            value={form.commissionDate || ""}
+            onChange={(event) => update("commissionDate", event.target.value)}
+          />
+          {form.startedDate ? (
+            <Field
+              label="Work started"
+              type="date"
+              value={form.startedDate}
+              onChange={(event) => update("startedDate", event.target.value)}
+            />
+          ) : null}
+          <Field
             label="Reference"
             value={form.reference || ""}
             onChange={(event) => update("reference", event.target.value)}
@@ -1376,8 +1482,8 @@ function Editor({
             </button>
           )}
           <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={onSave}>
-            Save entry
+          <button className="primary" onClick={onSave} disabled={saving}>
+            {saving ? "Saving..." : "Save entry"}
           </button>
         </div>
       </section>
@@ -1427,8 +1533,28 @@ function Details({
         </div>
         <dl className="details">
           <div>
-            <dt>Working date</dt>
+            <dt>Entry date</dt>
             <dd>{prettyDate(entry.date)}</dd>
+          </div>
+          {entry.startedDate ? (
+            <div>
+              <dt>Work started</dt>
+              <dd>{prettyDate(entry.startedDate)}</dd>
+            </div>
+          ) : null}
+          {entry.advance > 0 ? (
+            <div>
+              <dt className="money-advance">Advance · {prettyDate(advanceDateOf(entry))}</dt>
+              <dd className="money-advance">{money(entry.advance)}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt className="money-commission">
+              Commission{entry.commission > 0 ? ` · ${prettyDate(commissionDateOf(entry))}` : ""}
+            </dt>
+            <dd className="money-commission">
+              {entry.commission > 0 ? money(entry.commission) : "—"}
+            </dd>
           </div>
           {entry.payments.length > 0 ? (
             entry.payments.map((payment, index) => (
@@ -1473,16 +1599,15 @@ function Details({
           </div>
         </dl>
         <div className="modal-actions">
-          {entry.status === "Pending" ? (
+          {entry.status === "Pending" && (
             <button className="success" onClick={onStart}>
               Start processing
             </button>
-          ) : (
-            remaining(entry) > 0 && (
-              <button className="success" onClick={onPay}>
-                Add money
-              </button>
-            )
+          )}
+          {["Progress", "Due Later", "Complete"].includes(entry.status) && (
+            <button className="success" onClick={onPay}>
+              Add money
+            </button>
           )}
           <button className="danger" onClick={onRefund}>
             Refund client
@@ -1500,10 +1625,12 @@ function Payment({
   entry,
   onClose,
   onSave,
+  saving,
 }: {
   entry: Entry;
   onClose: () => void;
   onSave: (amount: number, date: string) => Promise<void>;
+  saving: boolean;
 }) {
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today());
@@ -1544,9 +1671,10 @@ function Payment({
           <button onClick={onClose}>Cancel</button>
           <button
             className="success"
+            disabled={saving}
             onClick={() => void onSave(Number(amount), date)}
           >
-            Save payment
+            {saving ? "Saving..." : "Save payment"}
           </button>
         </div>
       </section>
@@ -1558,10 +1686,12 @@ function RefundDialog({
   entry,
   onClose,
   onSave,
+  saving,
 }: {
   entry: Entry;
   onClose: () => void;
   onSave: (amount: number, date: string) => Promise<void>;
+  saving: boolean;
 }) {
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today());
@@ -1593,10 +1723,10 @@ function RefundDialog({
           <button onClick={onClose}>Cancel</button>
           <button
             className="danger"
-            disabled={!Number.isFinite(Number(amount)) || Number(amount) <= 0}
+            disabled={saving || !Number.isFinite(Number(amount)) || Number(amount) <= 0}
             onClick={() => void onSave(Number(amount), date)}
           >
-            Save refund
+            {saving ? "Saving..." : "Save refund"}
           </button>
         </div>
       </section>

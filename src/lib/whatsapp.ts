@@ -31,6 +31,33 @@ const text = (value: unknown) => {
   return s || '-';
 };
 
+
+// Never write a full phone number to console logs or stored error messages.
+const maskPhone = (phone: string) => {
+  const digits = (phone || '').replace(/[^0-9]/g, '');
+  return digits.length > 3 ? `***${digits.slice(-3)}` : '***';
+};
+const scrubPhone = (textValue: string, phone: string) => {
+  let out = textValue;
+  const digits = (phone || '').replace(/[^0-9]/g, '');
+  if (digits) out = out.split(digits).join(maskPhone(phone));
+  if (phone && phone !== digits) out = out.split(phone).join(maskPhone(phone));
+  return out;
+};
+
+// Dedupe: same entry + event within 2 minutes sends only once.
+// In-memory only — resets on server restart / across instances, which is
+// acceptable here; it stops status-flip message spam, not a hard guarantee.
+const recentSends = new Map<string, number>();
+function isDuplicateSend(key: string): boolean {
+  const now = Date.now();
+  for (const [k, at] of recentSends) if (now - at > 120_000) recentSends.delete(k);
+  const last = recentSends.get(key);
+  if (last && now - last < 120_000) return true;
+  recentSends.set(key, now);
+  return false;
+}
+
 async function logNotification(data: {
   entryId?: string;
   client: string;
@@ -108,6 +135,11 @@ export async function sendWhatsAppNotification(entry: IEntry, event: EventName, 
 
   const entryId = (entry as unknown as { _id?: { toString(): string } })._id?.toString();
 
+  if (entryId && isDuplicateSend(`${entryId}:${event}`)) {
+    console.warn(`[whatsapp] skipped duplicate (${event}) within 2 minutes`);
+    return;
+  }
+
   if (!token || !phoneNumberId || !templateName || !to) {
     const reason = !to ? 'invalid or missing phone number' : !templateName ? 'template name not set in env' : 'missing WhatsApp env variables';
     console.warn(`[whatsapp] skipped (${event}): ${reason}`);
@@ -138,17 +170,18 @@ export async function sendWhatsAppNotification(entry: IEntry, event: EventName, 
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000),
       }
     );
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`[whatsapp] ${event} failed: ${errorText}`);
+      console.error(`[whatsapp] ${event} failed for ${maskPhone(to)}: ${scrubPhone(errorText, to)}`);
       await logNotification({
         entryId, client: entry.client, phone: to, event, templateName,
-        status: 'failed', message: errorText.slice(0, 500), amount: paymentAmount,
+        status: 'failed', message: scrubPhone(errorText, to).slice(0, 500), amount: paymentAmount,
       });
     } else {
-      console.info(`[whatsapp] ${event} sent successfully to ${to}`);
+      console.info(`[whatsapp] ${event} sent successfully to ${maskPhone(to)}`);
       await logNotification({
         entryId, client: entry.client, phone: to, event, templateName,
         status: 'sent', amount: paymentAmount,
@@ -156,10 +189,10 @@ export async function sendWhatsAppNotification(entry: IEntry, event: EventName, 
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
-    console.error('[whatsapp] request failed', error);
+    console.error(`[whatsapp] request failed for ${maskPhone(to)}: ${scrubPhone(message, to)}`);
     await logNotification({
       entryId, client: entry.client, phone: to, event, templateName,
-      status: 'failed', message, amount: paymentAmount,
+      status: 'failed', message: scrubPhone(message, to), amount: paymentAmount,
     });
   }
 }

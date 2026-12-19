@@ -3,7 +3,8 @@ import { connectDB } from '@/lib/db';
 import { requireAdmin } from '@/lib/api-auth';
 import Entry, { ENTRY_STATUSES, type EntryStatus } from '@/models/Entry';
 import { sendWhatsAppStatusNotification } from '@/lib/whatsapp';
-import { isPaidInFull } from '@/lib/money';
+import { isPaidInFull, today } from '@/lib/money';
+import { isRecord, validString, validAmount, validDate, validMoneyItems, validAdjustments, STRING_LIMITS } from '@/lib/validate';
 
 function failure(error: unknown) { 
   const message = error instanceof Error ? error.message : ''; 
@@ -25,34 +26,58 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireAdmin(request); 
-    const body = await request.json();
-    if (!body.client?.trim()) return NextResponse.json({ message: 'Client name is required' }, { status: 400 });
-    if (body.status && !ENTRY_STATUSES.includes(body.status)) return NextResponse.json({ message: 'Invalid entry status' }, { status: 400 });
-    
+    await requireAdmin(request);
+    const body: unknown = await request.json();
+    if (!isRecord(body)) return NextResponse.json({ message: 'Invalid entry data' }, { status: 400 });
+    const invalid = () => NextResponse.json({ message: 'Invalid entry data' }, { status: 400 });
+    const client = validString(body.client, STRING_LIMITS.client);
+    if (!client) return NextResponse.json({ message: 'Client name is required' }, { status: 400 });
+    if (body.status !== undefined && !ENTRY_STATUSES.includes(body.status as EntryStatus)) return NextResponse.json({ message: 'Invalid entry status' }, { status: 400 });
+    const service = body.service === undefined ? 'Not set' : validString(body.service, STRING_LIMITS.service);
+    const reference = body.reference === undefined ? '' : validString(body.reference, STRING_LIMITS.reference);
+    const email = body.email === undefined ? '' : validString(body.email, STRING_LIMITS.email);
+    const phone = body.phone === undefined ? '' : validString(body.phone, STRING_LIMITS.phone);
+    const notes = body.notes === undefined ? '' : validString(body.notes, STRING_LIMITS.notes);
+    const date = body.date === undefined ? today() : validDate(body.date);
+    const deal = body.deal === undefined ? 0 : validAmount(body.deal);
+    const advance = body.advance === undefined ? 0 : validAmount(body.advance);
+    const commission = body.commission === undefined ? 0 : validAmount(body.commission);
+    const payments = body.payments === undefined ? [] : validMoneyItems(body.payments);
+    const refunds = body.refunds === undefined ? [] : validMoneyItems(body.refunds);
+    const dealAdjustments = body.dealAdjustments === undefined ? [] : validAdjustments(body.dealAdjustments);
+    const startedDate = body.startedDate === undefined || body.startedDate === '' ? undefined : validDate(body.startedDate);
+    const commissionDate = body.commissionDate === undefined || body.commissionDate === '' ? undefined : validDate(body.commissionDate);
+    const advanceDate = body.advanceDate === undefined || body.advanceDate === '' ? undefined : validDate(body.advanceDate);
+    if (service === null || reference === null || email === null || phone === null || notes === null || !date ||
+        deal === null || advance === null || commission === null || !payments || !refunds || !dealAdjustments ||
+        startedDate === null || commissionDate === null || advanceDate === null) return invalid();
+
     await connectDB();
-    const deal = Number(body.deal) || 0;
-    const advance = Number(body.advance) || 0;
-    const payments = Array.isArray(body.payments) ? body.payments : [];
-    const requestedStatus = body.status || 'Progress';
+    const requestedStatus = (body.status as EntryStatus) || 'Progress';
     const status = isPaidInFull({ deal, advance, payments }) ? 'Complete' : requestedStatus;
-    
-    const entry = await Entry.create({ 
-      date: body.date, 
-      client: body.client.trim(), 
-      service: (body.service || 'Not set').trim(), 
-      status, 
-      deal, 
-      advance, 
-      payments, 
-      commission: Number(body.commission) || 0, 
-      reference: body.reference || '', 
-      email: body.email || '', 
-      phone: body.phone || '', 
-      notes: body.notes || '', 
-      startedDate: status === 'Progress' ? new Date().toISOString().slice(0, 10) : undefined 
+
+    const entry = await Entry.create({
+      date,
+      client,
+      service: service || 'Not set',
+      status,
+      deal,
+      advance,
+      payments,
+      refunds,
+      commission,
+      reference,
+      email,
+      phone,
+      notes,
+      startedDate: startedDate ?? (status === 'Progress' ? today()
+        : ['Due Later', 'Complete'].includes(status) ? date
+        : undefined),
+      commissionDate: commission > 0 ? (commissionDate ?? today()) : undefined,
+      advanceDate: advance > 0 ? (advanceDate ?? today()) : undefined,
+      dealAdjustments
     });
-    
+
     await sendWhatsAppStatusNotification(entry);
     return NextResponse.json(entry.toObject(), { status: 201 });
   } catch (error) { 

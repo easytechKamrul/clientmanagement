@@ -85,6 +85,62 @@ const stats = [
   { value: '24/7', label: 'Priority Response', sub: 'Instant WhatsApp Desk' },
 ];
 
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://www.easytech.org.uk/#organization",
+      name: "EASY TECH LONDON LTD",
+      url: "https://www.easytech.org.uk/",
+      logo: "https://www.easytech.org.uk/Easy%20Tech%20solution%20logo.png",
+      email: "easytechsolutionuk@gmail.com",
+      telephone: "+44 7514 585898",
+      founder: { "@type": "Person", name: "Md Kamrul Islam" },
+      areaServed: { "@type": "Country", name: "United Kingdom" },
+      address: { "@type": "PostalAddress", addressLocality: "London", addressCountry: "GB" },
+      contactPoint: {
+        "@type": "ContactPoint",
+        telephone: "+44 7514 585898",
+        email: "easytechsolutionuk@gmail.com",
+        contactType: "customer support",
+        areaServed: "GB",
+        availableLanguage: ["en"],
+      },
+      sameAs: [
+        "https://www.instagram.com/easytechlondon.ltd/?hl=en",
+        "https://www.facebook.com/profile.php?id=61594847097764",
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://www.easytech.org.uk/#website",
+      url: "https://www.easytech.org.uk/",
+      name: "EASY TECH LONDON LTD",
+      inLanguage: "en-GB",
+      publisher: { "@id": "https://www.easytech.org.uk/#organization" },
+    },
+    {
+      "@type": "ItemList",
+      name: "Services",
+      itemListElement: serviceGroups.map((group, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        item: {
+          "@type": "Service",
+          name: group.title,
+          description: group.description,
+          serviceType: group.category,
+          provider: { "@id": "https://www.easytech.org.uk/#organization" },
+          areaServed: { "@type": "Country", name: "United Kingdom" },
+          url: "https://www.easytech.org.uk/#services",
+        },
+      })),
+    },
+  ],
+};
+
 export default function Home() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -98,6 +154,10 @@ export default function Home() {
 
   return (
     <main className={styles.site}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
       {/* BACKGROUND AMBIENT MESH */}
       <div className={styles.bgMeshGradient} aria-hidden="true">
         <div className={styles.meshOrbOne} />
@@ -112,7 +172,7 @@ export default function Home() {
             <div className={styles.logoBox}>
               <Image
                 src="/Easy Tech solution logo.png"
-                alt="EASYTECH LONDON LTD"
+                alt="EASY TECH LONDON LTD logo"
                 width={42}
                 height={42}
                 priority
@@ -242,7 +302,7 @@ export default function Home() {
             <div className={styles.visualCircle}>
               <Image
                 src="/Easy Tech solution logo.png"
-                alt="EASYTECH LONDON LTD"
+                alt="EASY TECH LONDON LTD logo"
                 width={150}
                 height={150}
                 priority
@@ -522,7 +582,7 @@ export default function Home() {
             <a href="#home" className={styles.footerLogo}>
               <Image
                 src="/Easy Tech solution logo.png"
-                alt="EASYTECH LONDON LTD"
+                alt="EASY TECH LONDON LTD logo"
                 width={54}
                 height={54}
               />

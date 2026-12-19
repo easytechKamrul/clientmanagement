@@ -28,10 +28,11 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 // DELETE /api/notifications/[id]  -> একটা নোটিফিকেশন মুছে ফেলা
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
     await connectDB();
     const { id } = await context.params;
     const deleted = await Notification.findByIdAndDelete(id);
+    if (deleted) console.info(`[audit] notification deleted id=${id} by=${admin.userId}`);
     if (!deleted) return NextResponse.json({ message: 'Notification not found' }, { status: 404 });
     return NextResponse.json({ message: 'Deleted', id });
   } catch (error) {

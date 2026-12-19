@@ -26,9 +26,10 @@ export async function GET(request: NextRequest) {
 // DELETE /api/notifications  -> সব নোটিফিকেশন মুছে ফেলা (Delete all)
 export async function DELETE(request: NextRequest) {
   try {
-    await requireAdmin(request);
+    const admin = await requireAdmin(request);
     await connectDB();
     const result = await Notification.deleteMany({});
+    console.info(`[audit] all notifications deleted count=${result.deletedCount} by=${admin.userId}`);
     return NextResponse.json({ message: 'All notifications deleted', deletedCount: result.deletedCount });
   } catch (error) {
     return failure(error);

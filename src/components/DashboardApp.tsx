@@ -426,7 +426,7 @@ export default function DashboardApp({ view }: Props) {
           </button>
         </div>
       </aside>
-      <main className="content">
+      <main className="content content-compact">
         <div className="mobile-topbar">
           <button
             className="menu-toggle"

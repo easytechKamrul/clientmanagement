@@ -187,8 +187,6 @@ button { cursor: pointer; }
 .date-edit-button:hover{color:#0f172a;border-color:#94a3b8}
 .form-error{color:#b91c1c;font-size:13px;font-weight:600;margin:8px 0 0}
 
-.checkbox-field input[type=checkbox]{width:20px;height:20px;accent-color:#7e22ce;cursor:pointer}
-
 .mobile-commission-top{font-weight:700;font-size:15px;white-space:nowrap}
 
 @media (max-width: 800px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .month-filter { flex-wrap: wrap; } .month-filter select { min-width: 0; } html, body { overflow-x: hidden; } }
@@ -250,16 +248,29 @@ button { cursor: pointer; }
   .toolbar select, .month-filter select { font-size: 14px; }
 }
 
-.commission-paid-checkbox { width: 16px; height: 16px; margin-left: 8px; vertical-align: -3px; accent-color: #7e22ce; cursor: pointer; }
+/* ".field input" makes inputs full width, so the tick box needs the longer selector. */
+.field input.commission-paid-checkbox { display: inline-block; width: 16px; height: 16px; padding: 0; margin: 0 0 0 8px; vertical-align: -3px; accent-color: #7e22ce; cursor: pointer; }
 @media (max-width: 1024px) {
   .content header { margin-bottom: 16px; }
-  .stats article, .ledger-stats article { padding: 14px; }
-  .stats article strong { font-size: 24px; margin: 6px 0 3px; }
-  .add-entry-stat { min-height: 88px !important; }
+  /* Dashboard and All entries only: tighter heading gap and smaller stat boxes. */
+  .content-compact header { margin-bottom: 12px; }
+  .content-compact .stats, .content-compact .ledger-stats { gap: 10px; }
+  .content-compact .stats article, .content-compact .ledger-stats article { padding: 11px 13px; }
+  .content-compact .stats article strong, .content-compact .ledger-stats article strong { font-size: 21px; margin: 4px 0 2px; }
+  .content-compact .add-entry-stat { min-height: 72px; padding: 10px; }
 }
+/* Both header buttons are hidden here; without this their empty wrapper adds a 20px gap. */
+@media (max-width: 800px) { .content-compact header { gap: 0; } }
+@media (max-width: 520px) {
+  .content-compact .stats, .content-compact .ledger-stats { gap: 8px; }
+  .content-compact .stats article, .content-compact .ledger-stats article { padding: 9px 11px; }
+  .content-compact .stats article strong, .content-compact .ledger-stats article strong { font-size: 19px; margin: 3px 0 2px; }
+}
+/* Mini tab: search and filters share one row. ".content" is needed to win over the
+   stacked grid set for ".content .toolbar" at 800px and below. */
 @media (min-width: 601px) and (max-width: 1024px) {
-  .toolbar { flex-direction: row !important; align-items: center; }
-  .toolbar > input { flex: 1.4; width: auto; }
-  .toolbar-filters { display: flex !important; flex: 1; width: auto; }
-  .toolbar-filters select { flex: 1; min-width: 0; }
+  .content .toolbar { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+  .content .toolbar > input { flex: 1.4; width: auto; min-width: 0; }
+  .content .toolbar-filters { display: flex; flex: 1; width: auto; min-width: 0; }
+  .content .toolbar-filters select { flex: 1; min-width: 0; }
 }

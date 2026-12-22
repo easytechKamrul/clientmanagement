@@ -192,11 +192,6 @@ export default function NotificationsPage() {
               {notifications.length} notifications logged · auto-deletes after 30 days
             </p>
           </div>
-          {notifications.length > 0 && (
-            <button className="danger" onClick={removeAll}>
-              Delete all
-            </button>
-          )}
         </header>
 
         {error && (
@@ -227,6 +222,11 @@ export default function NotificationsPage() {
                 <option value="sent">Sent</option>
                 <option value="failed">Failed</option>
               </select>
+              {notifications.length > 0 && (
+                <button className="danger" onClick={removeAll}>
+                  Delete all
+                </button>
+              )}
             </div>
           </div>
 

@@ -201,3 +201,7 @@ button { cursor: pointer; }
   .month-filter select { flex: 1; min-width: 0; padding: 10px; }
   .month-filter-notifications { display: inline-flex; align-items: center; white-space: nowrap; padding: 10px 14px; border-radius: 8px; border: 1px solid #bfd0d3; background: var(--paper); color: inherit; font-weight: 700; font-size: 13px; text-decoration: none; }
 }
+
+.toolbar-filters { display: flex; gap: 10px; align-items: center; }
+.toolbar-filters select { flex: 1; min-width: 0; }
+.toolbar-filters .danger { white-space: nowrap; }

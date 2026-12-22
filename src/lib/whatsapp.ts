@@ -45,7 +45,8 @@ const scrubPhone = (textValue: string, phone: string) => {
   return out;
 };
 
-// Dedupe: same entry + event within 2 minutes sends only once.
+// Dedupe: same entry + status event within 2 minutes sends only once.
+// Payments and refunds are never skipped: each one is a separate receipt.
 // In-memory only — resets on server restart / across instances, which is
 // acceptable here; it stops status-flip message spam, not a hard guarantee.
 const recentSends = new Map<string, number>();
@@ -135,7 +136,8 @@ export async function sendWhatsAppNotification(entry: IEntry, event: EventName, 
 
   const entryId = (entry as unknown as { _id?: { toString(): string } })._id?.toString();
 
-  if (entryId && isDuplicateSend(`${entryId}:${event}`)) {
+  const isReceipt = event === 'payment_received' || event === 'refund_received';
+  if (entryId && !isReceipt && isDuplicateSend(`${entryId}:${event}`)) {
     console.warn(`[whatsapp] skipped duplicate (${event}) within 2 minutes`);
     return;
   }

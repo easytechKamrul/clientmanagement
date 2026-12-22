@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { firebaseAuth, googleProvider } from '@/lib/firebase-client';
 import { api, verifyAdmin } from '@/lib/client-api';
+import { isIdleExpired, markActive } from '@/lib/useIdleSignOut';
 
 export default function AdminLoginPage() {
   const [busy, setBusy] = useState(false);
@@ -13,6 +14,7 @@ export default function AdminLoginPage() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+      if (user && isIdleExpired()) { await signOut(firebaseAuth).catch(() => undefined); return; }
       if (user && (await verifyAdmin())) window.location.replace('/dashboard');
     });
     return unsubscribe;
@@ -21,6 +23,7 @@ export default function AdminLoginPage() {
   const login = async () => {
     setBusy(true);
     setError('');
+    markActive();
     try {
       const result = await signInWithPopup(firebaseAuth, googleProvider);
       try {

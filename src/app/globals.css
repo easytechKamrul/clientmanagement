@@ -190,3 +190,5 @@ button { cursor: pointer; }
 .checkbox-field input[type=checkbox]{width:20px;height:20px;accent-color:#7e22ce;cursor:pointer}
 
 .mobile-commission-top{font-weight:700;font-size:15px;white-space:nowrap}
+
+@media (max-width: 800px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .month-filter { flex-wrap: wrap; } .month-filter select { min-width: 0; } html, body { overflow-x: hidden; } }

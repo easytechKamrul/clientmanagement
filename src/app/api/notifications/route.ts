@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { requireAdmin } from '@/lib/api-auth';
+import { failure } from '@/lib/api-response';
 import Notification from '@/models/Notification';
-
-function failure(error: unknown) {
-  const message = error instanceof Error ? error.message : '';
-  return NextResponse.json(
-    { message: message === 'FORBIDDEN' ? 'Access denied' : message === 'UNAUTHORIZED' ? 'Authentication required' : 'Request failed' },
-    { status: message === 'FORBIDDEN' ? 403 : message === 'UNAUTHORIZED' ? 401 : 500 }
-  );
-}
 
 // GET /api/notifications  -> সব নোটিফিকেশনের লিস্ট (নতুনগুলো আগে)
 export async function GET(request: NextRequest) {

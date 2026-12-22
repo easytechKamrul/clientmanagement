@@ -1,30 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { requireAdmin } from '@/lib/api-auth';
-import Entry from '@/models/Entry';
+import { fail, failure, readJson } from '@/lib/api-response';
+import { changeEntry } from '@/lib/entry-store';
+import type { EntryStatus } from '@/models/Entry';
 import { sendWhatsAppNotification, sendWhatsAppStatusNotification } from '@/lib/whatsapp';
 import { isPaidInFull, today } from '@/lib/money';
-import { validAmount, validDate } from '@/lib/validate';
+import { isRecord, validAmount, validDate } from '@/lib/validate';
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
-    await requireAdmin(request); const { date, amount } = await request.json(); const value = validAmount(amount);
-    if (value === null || value <= 0) return NextResponse.json({ message: 'Enter a payment amount greater than zero' }, { status: 400 });
-    const paymentDate = date === undefined || date === '' ? today() : validDate(date);
-    if (!paymentDate) return NextResponse.json({ message: 'Invalid payment date' }, { status: 400 });
-    await connectDB(); const { id } = await context.params; const entry = await Entry.findById(id);
-    if (!entry) return NextResponse.json({ message: 'Entry not found' }, { status: 404 });
-    if (entry.status === 'Cancelled') return NextResponse.json({ message: 'Cannot add payment to a cancelled entry' }, { status: 400 });
-    const oldStatus = entry.status;
-    entry.payments.push({ date: paymentDate, amount: value });
-    if (isPaidInFull(entry) && entry.status !== 'Complete') {
-      entry.status = 'Complete';
-      if (!entry.startedDate) entry.startedDate = today();
-      entry.updateHistory = entry.updateHistory || [];
-      entry.updateHistory.push({ date: today(), description: `Status: ${oldStatus} -> Complete` });
-    }
-    await entry.save(); await sendWhatsAppNotification(entry, 'payment_received', value);
+    const admin = await requireAdmin(request);
+    const body = await readJson(request);
+    if (!isRecord(body)) return fail(400, 'Invalid payment data');
+    const value = validAmount(body.amount);
+    if (value === null || value <= 0) return fail(400, 'Enter a payment amount greater than zero');
+    const paymentDate = body.date === undefined || body.date === '' ? today() : validDate(body.date);
+    if (!paymentDate) return fail(400, 'Invalid payment date');
+
+    await connectDB();
+    const { id } = await context.params;
+    let oldStatus: EntryStatus | undefined;
+    const entry = await changeEntry(id, (current) => {
+      if (current.status === 'Cancelled') return fail(400, 'Cannot add payment to a cancelled entry');
+      oldStatus = current.status;
+      current.payments.push({ date: paymentDate, amount: value });
+      current.updateHistory.push({ date: paymentDate, description: `Payment recorded: £${value}`, by: admin.userId });
+      if (isPaidInFull(current) && current.status !== 'Complete') {
+        current.status = 'Complete';
+        if (!current.startedDate) current.startedDate = today();
+        current.updateHistory.push({ date: today(), description: `Status: ${oldStatus} -> Complete`, by: admin.userId });
+      }
+    });
+    if (!entry) return fail(404, 'Entry not found');
+    if (entry instanceof NextResponse) return entry;
+
+    await sendWhatsAppNotification(entry, 'payment_received', value);
     if (oldStatus !== entry.status) await sendWhatsAppStatusNotification(entry);
     return NextResponse.json(entry.toObject());
-  } catch (error) { console.error('[payments] request failed', error); const message = error instanceof Error ? error.message : ''; return NextResponse.json({ message: message === 'FORBIDDEN' ? 'Access denied' : message === 'UNAUTHORIZED' ? 'Authentication required' : 'Request failed' }, { status: message === 'FORBIDDEN' ? 403 : message === 'UNAUTHORIZED' ? 401 : 500 }); }
+  } catch (error) { return failure(error); }
 }

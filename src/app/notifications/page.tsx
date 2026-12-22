@@ -7,7 +7,7 @@ import { onAuthStateChanged, signOut } from "firebase/auth";
 import { FaBars, FaTimes } from "react-icons/fa";
 import { firebaseAuth } from "@/lib/firebase-client";
 import { api, verifyAdmin } from "@/lib/client-api";
-import { useIdleSignOut } from "@/lib/useIdleSignOut";
+import { isIdleExpired, useIdleSignOut } from "@/lib/useIdleSignOut";
 import { money } from "@/lib/money";
 
 type NotificationStatus = "sent" | "failed";
@@ -84,7 +84,8 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
-      if (!user || !(await verifyAdmin())) window.location.replace("/login");
+      if (user && isIdleExpired()) await signOut(firebaseAuth).catch(() => undefined);
+      if (!firebaseAuth.currentUser || !(await verifyAdmin())) window.location.replace("/login");
       else setAuthorized(true);
     });
     return unsubscribe;

@@ -1,23 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { connectDB } from '@/lib/db';
 import { requireAdmin } from '@/lib/api-auth';
+import { fail, failure, readJson } from '@/lib/api-response';
 import Entry, { ENTRY_STATUSES, type EntryStatus } from '@/models/Entry';
 import { sendWhatsAppStatusNotification } from '@/lib/whatsapp';
-import { isPaidInFull, today } from '@/lib/money';
+import { isPaidInFull, received, refunded, today } from '@/lib/money';
 import { isRecord, validString, validAmount, validDate, validMoneyItems, validAdjustments, STRING_LIMITS } from '@/lib/validate';
-
-function failure(error: unknown) { 
-  const message = error instanceof Error ? error.message : ''; 
-  return NextResponse.json({ 
-    message: message === 'FORBIDDEN' ? 'Access denied' : message === 'UNAUTHORIZED' ? 'Authentication required' : 'Request failed' 
-  }, { status: message === 'FORBIDDEN' ? 403 : message === 'UNAUTHORIZED' ? 401 : 500 }); 
-}
 
 export async function GET(request: NextRequest) {
   try { 
     await requireAdmin(request); 
     await connectDB(); 
-    return NextResponse.json(await Entry.find().sort({ activityAt: -1, date: -1, createdAt: -1 }).lean()); 
+    return NextResponse.json(await Entry.find({ deletedAt: null }).sort({ activityAt: -1, date: -1, createdAt: -1 }).lean()); 
   }
   catch (error) { 
     return failure(error); 
@@ -26,8 +20,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireAdmin(request);
-    const body: unknown = await request.json();
+    const admin = await requireAdmin(request);
+    const body = await readJson(request);
     if (!isRecord(body)) return NextResponse.json({ message: 'Invalid entry data' }, { status: 400 });
     const invalid = () => NextResponse.json({ message: 'Invalid entry data' }, { status: 400 });
     const client = validString(body.client, STRING_LIMITS.client);
@@ -51,6 +45,7 @@ export async function POST(request: NextRequest) {
     if (service === null || reference === null || email === null || phone === null || notes === null || !date ||
         deal === null || advance === null || commission === null || !payments || !refunds || !dealAdjustments ||
         startedDate === null || commissionDate === null || advanceDate === null) return invalid();
+    if (refunded({ refunds }) > received({ advance, payments })) return fail(400, 'Refund cannot exceed the amount received');
 
     await connectDB();
     const requestedStatus = (body.status as EntryStatus) || 'Progress';
@@ -76,7 +71,8 @@ export async function POST(request: NextRequest) {
       commissionDate: commission > 0 ? (commissionDate ?? today()) : undefined,
       commissionPaid: commission > 0 ? body.commissionPaid === true : undefined,
       advanceDate: advance > 0 ? (advanceDate ?? today()) : undefined,
-      dealAdjustments
+      dealAdjustments,
+      createdBy: admin.userId
     });
 
     await sendWhatsAppStatusNotification(entry);

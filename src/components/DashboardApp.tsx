@@ -10,7 +10,7 @@ import LedgerLoading from "@/components/LedgerLoading";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase-client";
 import { api, verifyAdmin } from "@/lib/client-api";
-import { useIdleSignOut } from "@/lib/useIdleSignOut";
+import { isIdleExpired, useIdleSignOut } from "@/lib/useIdleSignOut";
 import { Entry, EntryInput, EntryStatus, STATUSES } from "@/types";
 import {
   advanceDateOf,
@@ -169,7 +169,8 @@ export default function DashboardApp({ view }: Props) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
-      if (!user || !(await verifyAdmin()))
+      if (user && isIdleExpired()) await signOut(firebaseAuth).catch(() => undefined);
+      if (!firebaseAuth.currentUser || !(await verifyAdmin()))
         window.location.replace("/login");
       else setAuthorized(true);
     });
@@ -237,12 +238,22 @@ export default function DashboardApp({ view }: Props) {
     setSelected(entry);
     setModal("edit");
   };
+  // Show why a change was refused and load the latest entries, so reopening is up to date.
+  const showFailure = async (reason: unknown) => {
+    alert(reason instanceof Error ? reason.message : "Request failed");
+    await mutateEntries();
+  };
   const save = async () => {
     if (!form.client.trim() || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     try {
-    const data = { ...form, service: form.service.trim() || "Not set" };
+    // Payments and refunds are only changed through their own dialogs.
+    const data: Partial<EntryInput> = { ...form, service: form.service.trim() || "Not set" };
+    if (selected) {
+      delete data.payments;
+      delete data.refunds;
+    }
     const result = selected
       ? await api<Entry>(`/entries/${selected._id}`, {
           method: "PUT",
@@ -260,30 +271,40 @@ export default function DashboardApp({ view }: Props) {
     );
     setSelected(result);
     setModal(null);
+    } catch (reason) {
+      await showFailure(reason);
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   };
   const remove = async () => {
-    if (!selected || !confirm("Delete this entry?")) return;
+    if (!selected || !confirm("Delete this entry? It will be removed permanently after 30 days.")) return;
+    try {
     await api(`/entries/${selected._id}`, { method: "DELETE" });
     await mutateEntries(
       (current = []) => current.filter((entry) => entry._id !== selected._id),
       { revalidate: false },
     );
     setModal(null);
+    } catch (reason) {
+      await showFailure(reason);
+    }
   };
   const start = async (entry: Entry) => {
+    try {
     const result = await api<Entry>(`/entries/${entry._id}`, {
       method: "PUT",
-      body: JSON.stringify({ status: "Progress" }),
+      body: JSON.stringify({ status: "Progress", __v: entry.__v }),
     });
     await mutateEntries(
       (current = []) =>
         current.map((item) => (item._id === result._id ? result : item)),
       { revalidate: false },
     );
+    } catch (reason) {
+      await showFailure(reason);
+    }
   };
   const pay = async (amount: number, date: string) => {
     if (!selected || savingRef.current) return;
@@ -300,6 +321,8 @@ export default function DashboardApp({ view }: Props) {
       { revalidate: false },
     );
     setModal(null);
+    } catch (reason) {
+      await showFailure(reason);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -321,6 +344,8 @@ export default function DashboardApp({ view }: Props) {
     );
     setSelected(result);
     setModal("details");
+    } catch (reason) {
+      await showFailure(reason);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -922,8 +947,7 @@ function Overview({
                       <dd className="money-deal">{money(dealInMonth(entry, month))}</dd>
                     </div>
                     <div>
-                      <dt>Status</dt>
-                      <dd><span className="badge">{entry.status}</span></dd>
+                      <dd><Badge status={entry.status} /></dd>
                     </div>
                     <div>
                       <dt>Current due</dt>
@@ -1670,7 +1694,10 @@ function Details({
           {(entry.updateHistory || []).map((update, index) => (
             <div key={`${update.date}-${index}`}>
               <dt>Update · {prettyDate(update.date)}</dt>
-              <dd>{update.description}</dd>
+              <dd>
+                {update.description}
+                {update.by ? ` · by ${update.by}` : ""}
+              </dd>
             </div>
           ))}
           <div>

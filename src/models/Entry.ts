@@ -11,6 +11,7 @@ export interface IPayment {
 export interface IEntryUpdate {
   date: string;
   description: string;
+  by?: string;
 }
 
 export interface IDealAdjustment {
@@ -38,6 +39,9 @@ export interface IEntry extends Document {
   commissionPaid?: boolean;
   advanceDate?: string;
   dealAdjustments: IDealAdjustment[];
+  createdBy?: string;
+  deletedAt?: Date;
+  deletedBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -54,7 +58,8 @@ const dealAdjustmentSchema = new Schema<IDealAdjustment>({
 
 const updateSchema = new Schema<IEntryUpdate>({
   date: { type: String, required: true },
-  description: { type: String, required: true }
+  description: { type: String, required: true },
+  by: String
 }, { _id: false });
 
 const entrySchema = new Schema<IEntry>({
@@ -77,8 +82,14 @@ const entrySchema = new Schema<IEntry>({
   commissionPaid: Boolean,
   advanceDate: String,
   dealAdjustments: { type: [dealAdjustmentSchema], default: [] },
-}, { timestamps: true });
+  createdBy: String,
+  deletedAt: Date,
+  deletedBy: String,
+}, { timestamps: true, optimisticConcurrency: true });
 
-if (models.Entry && (!models.Entry.schema.path('updateHistory') || !models.Entry.schema.path('refunds') || !models.Entry.schema.path('commissionDate') || !models.Entry.schema.path('advanceDate') || !models.Entry.schema.path('dealAdjustments') || !models.Entry.schema.path('commissionPaid'))) delete models.Entry;
+// Deleted entries are removed permanently after 30 days; active ones have no deletedAt.
+entrySchema.index({ deletedAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 30 });
+
+if (models.Entry && (!models.Entry.schema.path('deletedAt') || !models.Entry.schema.path('updateHistory') || !models.Entry.schema.path('refunds') || !models.Entry.schema.path('commissionDate') || !models.Entry.schema.path('advanceDate') || !models.Entry.schema.path('dealAdjustments') || !models.Entry.schema.path('commissionPaid'))) delete models.Entry;
 
 export default models.Entry || model<IEntry>('Entry', entrySchema);

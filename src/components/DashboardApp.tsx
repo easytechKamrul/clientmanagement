@@ -107,11 +107,13 @@ function Field({
   label,
   labelColor,
   dateToggle,
+  labelExtra,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   labelColor?: string;
   dateToggle?: { open: boolean; onToggle: () => void; title: string };
+  labelExtra?: React.ReactNode;
 }) {
   return (
     <label className="field">
@@ -131,6 +133,7 @@ function Field({
             {dateToggle.open ? "✕" : "✎"}
           </button>
         ) : null}
+        {labelExtra}
       </span>
       <input {...props} />
     </label>
@@ -1540,6 +1543,21 @@ function Editor({
               onToggle: () => setShowCommissionDate((value) => !value),
               title: "Edit commission date",
             }}
+            labelExtra={
+              form.commission > 0 ? (
+                <input
+                  type="checkbox"
+                  className="commission-paid-checkbox"
+                  title="Commission paid to agent"
+                  aria-label="Commission paid to agent"
+                  checked={form.commissionPaid === true}
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={(event) =>
+                    update("commissionPaid", event.target.checked)
+                  }
+                />
+              ) : null
+            }
             type="number"
             value={form.commission || ""}
             onChange={(event) =>
@@ -1554,20 +1572,6 @@ function Editor({
               value={form.commissionDate || ""}
               onChange={(event) => update("commissionDate", event.target.value)}
             />
-          )}
-          {form.commission > 0 && (
-            <label className="field checkbox-field">
-              <span style={{ color: "#7e22ce", fontWeight: 600 }}>
-                Commission paid to agent
-              </span>
-              <input
-                type="checkbox"
-                checked={form.commissionPaid === true}
-                onChange={(event) =>
-                  update("commissionPaid", event.target.checked)
-                }
-              />
-            </label>
           )}
           {form.startedDate && showStartedDate ? (
             <Field

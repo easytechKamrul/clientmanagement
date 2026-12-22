@@ -464,7 +464,7 @@ export default function DashboardApp({ view }: Props) {
           >
             <Link
               href="/notifications"
-              className={`secondary${view === "dashboard" ? " hide-on-mobile" : ""}`}
+              className="secondary hide-on-mobile"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -1732,7 +1732,7 @@ function Details({
             </button>
           )}
           <button className="danger" onClick={onRefund}>
-            Refund client
+            Refund
           </button>
           <button className="primary" onClick={onEdit}>
             Edit entry

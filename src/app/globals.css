@@ -194,7 +194,7 @@ button { cursor: pointer; }
 @media (max-width: 800px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .month-filter { flex-wrap: wrap; } .month-filter select { min-width: 0; } html, body { overflow-x: hidden; } }
 
 .month-filter-notifications { display: none; }
-@media (max-width: 800px) {
+@media (max-width: 1024px) {
   .hide-on-mobile { display: none !important; }
   .month-filter { flex-wrap: nowrap; gap: 10px; padding: 12px; }
   .month-filter label { display: none; }
@@ -205,3 +205,21 @@ button { cursor: pointer; }
 .toolbar-filters { display: flex; gap: 10px; align-items: center; }
 .toolbar-filters select { flex: 1; min-width: 0; }
 .toolbar-filters .danger { white-space: nowrap; }
+.delete-all-mobile { display: none !important; }
+@media (max-width: 1024px) {
+  .delete-all-mobile { display: inline-flex !important; }
+  .delete-all-desktop { display: none !important; }
+}
+@media (max-width: 1024px) {
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .toolbar > input { width: 100%; }
+  .toolbar-filters { display: flex; gap: 10px; width: 100%; }
+  .toolbar-filters select { flex: 1; min-width: 0; }
+  .toolbar .print-button { display: none !important; }
+}
+
+@media (max-width: 1024px) {
+  .toolbar-filters select { width: 100%; max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+  .modal-actions { flex-wrap: nowrap !important; gap: 8px; }
+  .modal-actions button { flex: 1; min-width: 0; white-space: nowrap; padding: 11px 6px; font-size: 12px; }
+}

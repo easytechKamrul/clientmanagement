@@ -74,6 +74,7 @@ export async function POST(request: NextRequest) {
         : ['Due Later', 'Complete'].includes(status) ? date
         : undefined),
       commissionDate: commission > 0 ? (commissionDate ?? today()) : undefined,
+      commissionPaid: commission > 0 ? body.commissionPaid === true : undefined,
       advanceDate: advance > 0 ? (advanceDate ?? today()) : undefined,
       dealAdjustments
     });

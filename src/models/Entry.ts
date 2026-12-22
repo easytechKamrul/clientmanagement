@@ -35,6 +35,7 @@ export interface IEntry extends Document {
   notes?: string;
   startedDate?: string;
   commissionDate?: string;
+  commissionPaid?: boolean;
   advanceDate?: string;
   dealAdjustments: IDealAdjustment[];
   createdAt: Date;
@@ -73,10 +74,11 @@ const entrySchema = new Schema<IEntry>({
   notes: { type: String, default: '', trim: true },
   startedDate: String,
   commissionDate: String,
+  commissionPaid: Boolean,
   advanceDate: String,
   dealAdjustments: { type: [dealAdjustmentSchema], default: [] },
 }, { timestamps: true });
 
-if (models.Entry && (!models.Entry.schema.path('updateHistory') || !models.Entry.schema.path('refunds') || !models.Entry.schema.path('commissionDate') || !models.Entry.schema.path('advanceDate') || !models.Entry.schema.path('dealAdjustments'))) delete models.Entry;
+if (models.Entry && (!models.Entry.schema.path('updateHistory') || !models.Entry.schema.path('refunds') || !models.Entry.schema.path('commissionDate') || !models.Entry.schema.path('advanceDate') || !models.Entry.schema.path('dealAdjustments') || !models.Entry.schema.path('commissionPaid'))) delete models.Entry;
 
 export default models.Entry || model<IEntry>('Entry', entrySchema);

@@ -25,8 +25,10 @@ export const dealInMonth = (entry: Entry, month: string) => {
   total += (entry.dealAdjustments || []).filter((adj) => monthKey(adj.date) === month).reduce((sum, adj) => sum + n(adj.amount), 0);
   return total;
 };
+export const commissionDue = (entry: Entry) => entry.status !== 'Pending' && entry.commissionPaid === false ? n(entry.commission) : 0;
 export const commissionInMonth = (entry: Entry, month: string) => {
   if (entry.status === 'Pending') return 0;
+  if (entry.commissionPaid === false) return 0;
   if (month === 'all') return n(entry.commission);
   return monthKey(commissionDateOf(entry)) === month ? n(entry.commission) : 0;
 };

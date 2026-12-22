@@ -15,6 +15,7 @@ import { Entry, EntryInput, EntryStatus, STATUSES } from "@/types";
 import {
   advanceDateOf,
   commissionDateOf,
+  commissionDue,
   commissionInMonth,
   dealInMonth,
   jobDate,
@@ -42,6 +43,7 @@ const blank: EntryInput = {
   advance: 0,
   payments: [],
   commission: 0,
+  commissionPaid: false,
   reference: "",
   email: "",
   phone: "",
@@ -229,6 +231,7 @@ export default function DashboardApp({ view }: Props) {
       phone: entry.phone || "",
       notes: entry.notes || "",
       commissionDate: entry.commission > 0 ? commissionDateOf(entry) : "",
+      commissionPaid: entry.commissionPaid !== false,
       advanceDate: entry.advance > 0 ? advanceDateOf(entry) : "",
     });
     setSelected(entry);
@@ -599,6 +602,10 @@ function Overview({
     (sum, entry) => sum + commissionInMonth(entry, month),
     0,
   );
+  const commissionDueTotal = filteredEntries.reduce(
+    (sum, entry) => sum + commissionDue(entry),
+    0,
+  );
   const receivedInMonth = filteredEntries.reduce(
       (sum, entry) =>
         sum +
@@ -773,6 +780,12 @@ function Overview({
               <dt className="money-commission">Agent commission</dt>
               <dd>− {money(commission)}</dd>
             </div>
+            {commissionDueTotal > 0 && (
+              <div>
+                <dt className="money-commission">Commission to pay</dt>
+                <dd className="money-commission">{money(commissionDueTotal)}</dd>
+              </div>
+            )}
             <div>
               <dt className="money-due">Due to collect</dt>
               <dd className="red-text">{money(due)}</dd>
@@ -895,7 +908,9 @@ function Overview({
                 <article className="monthly-mobile-card" key={entry._id}>
                   <div className="mobile-entry-heading">
                     <h3>{entry.client}</h3>
-                    <span className="badge">{entry.status}</span>
+                    <span className="money-commission mobile-commission-top">
+                      {commissionInMonth(entry, month) ? money(entry.commission) : "—"}
+                    </span>
                   </div>
                   <div className="monthly-mobile-meta">
                     <span>{prettyDate(jobDate(entry))}</span>
@@ -907,8 +922,8 @@ function Overview({
                       <dd className="money-deal">{money(dealInMonth(entry, month))}</dd>
                     </div>
                     <div>
-                      <dt className="money-commission">Commission</dt>
-                      <dd className="money-commission">{commissionInMonth(entry, month) ? money(entry.commission) : "—"}</dd>
+                      <dt>Status</dt>
+                      <dd><span className="badge">{entry.status}</span></dd>
                     </div>
                     <div>
                       <dt>Current due</dt>
@@ -1209,7 +1224,7 @@ function Ledger({
                     {entry.status === "Pending" && (
                       <button onClick={() => onStart(entry)}>Start</button>
                     )}
-                    {["Progress", "Due Later", "Complete"].includes(entry.status) && (
+                    {["Progress", "Due Later"].includes(entry.status) && (
                       <button className="success" onClick={() => onPay(entry)}>
                         Add money
                       </button>
@@ -1267,7 +1282,7 @@ function Ledger({
                 {entry.status === "Pending" && (
                   <button onClick={() => onStart(entry)}>Start</button>
                 )}
-                {["Progress", "Due Later", "Complete"].includes(entry.status) && (
+                {["Progress", "Due Later"].includes(entry.status) && (
                   <button className="success" onClick={() => onPay(entry)}>
                     Add money
                   </button>
@@ -1333,7 +1348,7 @@ function Editor({
   onDelete: () => void;
   onClose: () => void;
 }) {
-  const update = (key: keyof EntryInput, value: string | number) =>
+  const update = (key: keyof EntryInput, value: string | number | boolean) =>
     setForm((current) => {
       const next = { ...current, [key]: value };
       if (
@@ -1513,6 +1528,20 @@ function Editor({
               onChange={(event) => update("commissionDate", event.target.value)}
             />
           )}
+          {form.commission > 0 && (
+            <label className="field checkbox-field">
+              <span style={{ color: "#7e22ce", fontWeight: 600 }}>
+                Commission paid to agent
+              </span>
+              <input
+                type="checkbox"
+                checked={form.commissionPaid === true}
+                onChange={(event) =>
+                  update("commissionPaid", event.target.checked)
+                }
+              />
+            </label>
+          )}
           {form.startedDate && showStartedDate ? (
             <Field
               label="Work started"
@@ -1614,7 +1643,9 @@ function Details({
               Commission{entry.commission > 0 ? ` · ${prettyDate(commissionDateOf(entry))}` : ""}
             </dt>
             <dd className="money-commission">
-              {entry.commission > 0 ? money(entry.commission) : "—"}
+              {entry.commission > 0
+                ? `${money(entry.commission)}${entry.commissionPaid === false ? " · not paid yet" : " · paid"}`
+                : "—"}
             </dd>
           </div>
           {entry.payments.length > 0 ? (
@@ -1665,7 +1696,7 @@ function Details({
               Start processing
             </button>
           )}
-          {["Progress", "Due Later", "Complete"].includes(entry.status) && (
+          {["Progress", "Due Later"].includes(entry.status) && (
             <button className="success" onClick={onPay}>
               Add money
             </button>

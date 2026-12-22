@@ -17,7 +17,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     const body = raw as {
       status?: string; client?: string; service?: string; reference?: string; email?: string; phone?: string; notes?: string;
       deal?: number; advance?: number; commission?: number;
-      startedDate?: string; commissionDate?: string; advanceDate?: string;
+      startedDate?: string; commissionDate?: string; advanceDate?: string; commissionPaid?: boolean;
       payments?: { date: string; amount: number }[]; refunds?: { date: string; amount: number }[];
     };
     if (body.status !== undefined && !ENTRY_STATUSES.includes(body.status as never)) return NextResponse.json({ message: 'Invalid entry status' }, { status: 400 });
@@ -60,6 +60,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     if (body.deal !== undefined && (Number(body.deal) || 0) !== entry.deal) changes.push('Deal updated');
     if (body.advance !== undefined && (Number(body.advance) || 0) !== entry.advance) changes.push('Advance updated');
     if (body.commission !== undefined && (Number(body.commission) || 0) !== entry.commission) changes.push('Commission updated');
+    if (body.commissionPaid !== undefined && body.commissionPaid !== (entry.commissionPaid !== false)) changes.push(body.commissionPaid ? 'Commission paid' : 'Commission marked unpaid');
     if (body.reference !== undefined && body.reference !== entry.reference) changes.push('Reference updated');
     if (body.email !== undefined && body.email !== entry.email) changes.push('Email updated');
     if (body.phone !== undefined && body.phone !== entry.phone) changes.push('Phone updated');
@@ -79,6 +80,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     if (body.refunds !== undefined) entry.refunds = body.refunds;
     if (body.commission !== undefined) { const newCommission = Number(body.commission) || 0; entry.commission = newCommission; if (newCommission <= 0) entry.commissionDate = undefined; else if (typeof body.commissionDate === 'string' && body.commissionDate.trim()) entry.commissionDate = body.commissionDate; else if (newCommission !== oldCommission) entry.commissionDate = today(); }
     else if (typeof body.commissionDate === 'string' && body.commissionDate.trim() && entry.commission > 0) entry.commissionDate = body.commissionDate;
+    if (body.commissionPaid !== undefined && entry.commission > 0) { const wasPaid = entry.commissionPaid !== false; entry.commissionPaid = body.commissionPaid === true; if (!wasPaid && entry.commissionPaid && !(typeof body.commissionDate === 'string' && body.commissionDate.trim())) entry.commissionDate = today(); }
     if (body.reference !== undefined) entry.reference = body.reference; if (body.email !== undefined) entry.email = body.email; if (body.phone !== undefined) entry.phone = body.phone; if (body.notes !== undefined) entry.notes = body.notes;
     const statusWasExplicitlyChanged = body.status !== undefined && body.status !== oldStatus;
     if (isPaidInFull(entry) && !statusWasExplicitlyChanged && entry.status !== 'Complete') {

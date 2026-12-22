@@ -192,3 +192,12 @@ button { cursor: pointer; }
 .mobile-commission-top{font-weight:700;font-size:15px;white-space:nowrap}
 
 @media (max-width: 800px) { .summary-grid { grid-template-columns: minmax(0, 1fr); } .month-filter { flex-wrap: wrap; } .month-filter select { min-width: 0; } html, body { overflow-x: hidden; } }
+
+.month-filter-notifications { display: none; }
+@media (max-width: 800px) {
+  .hide-on-mobile { display: none !important; }
+  .month-filter { flex-wrap: nowrap; gap: 10px; padding: 12px; }
+  .month-filter label { display: none; }
+  .month-filter select { flex: 1; min-width: 0; padding: 10px; }
+  .month-filter-notifications { display: inline-flex; align-items: center; white-space: nowrap; padding: 10px 14px; border-radius: 8px; border: 1px solid #bfd0d3; background: var(--paper); color: inherit; font-weight: 700; font-size: 13px; text-decoration: none; }
+}

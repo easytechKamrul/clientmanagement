@@ -464,7 +464,7 @@ export default function DashboardApp({ view }: Props) {
           >
             <Link
               href="/notifications"
-              className="secondary"
+              className={`secondary${view === "dashboard" ? " hide-on-mobile" : ""}`}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -752,6 +752,9 @@ function Overview({
             </option>
           ))}
         </select>
+        <Link href="/notifications" className="month-filter-notifications">
+          Notifications
+        </Link>
       </div>
       <div className="stats">
         <article>

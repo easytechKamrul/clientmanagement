@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FaBars, FaTimes } from "react-icons/fa";
 import useSWR from "swr";
+import { Dropdown, SuggestInput } from "@/components/Dropdown";
 import LedgerLoading from "@/components/LedgerLoading";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase-client";
@@ -33,6 +34,15 @@ import {
 type Props = { view: "dashboard" | "ledger" };
 const ENTRIES_CACHE_KEY = "/api/entries";
 const EMPTY_ENTRIES: Entry[] = [];
+const STATUS_OPTIONS = STATUSES.map((status) => ({ value: status, label: status }));
+const STATUS_FILTER_OPTIONS = [{ value: "all", label: "All statuses" }, ...STATUS_OPTIONS];
+const SORT_OPTIONS = [
+  { value: "date-desc", label: "Newest first" },
+  { value: "date-asc", label: "Oldest first" },
+  { value: "due-desc", label: "Biggest due first" },
+  { value: "deal-desc", label: "Biggest deal first" },
+  { value: "name-asc", label: "Client A-Z" },
+];
 const fetchEntries = () => api<Entry[]>("/entries");
 const blank: EntryInput = {
   date: today(),
@@ -742,19 +752,13 @@ function Overview({
   return (
     <section className="stack">
       <div className="month-filter">
-        <label htmlFor="dashboard-month">Showing month</label>
-        <select
-          id="dashboard-month"
+        <span className="month-filter-label">Showing month</span>
+        <Dropdown
+          label="Showing month"
           value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        >
-          <option value="all">All months</option>
-          {monthKeys.map((key) => (
-            <option key={key} value={key}>
-              {monthName(key)}
-            </option>
-          ))}
-        </select>
+          options={[{ value: "all", label: "All months" }, ...monthKeys.map((key) => ({ value: key, label: monthName(key) }))]}
+          onChange={setMonth}
+        />
         <Link href="/notifications" className="month-filter-notifications">
           Notifications
         </Link>
@@ -1197,24 +1201,8 @@ function Ledger({
           placeholder="Search client, service, phone, reference or email"
         />
         <div className="toolbar-filters">
-          <select
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          >
-            <option value="all">All statuses</option>
-            {STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </select>
-          <select value={sort} onChange={(event) => setSort(event.target.value)}>
-            <option value="date-desc">Newest first</option>
-            <option value="date-asc">Oldest first</option>
-            <option value="due-desc">Biggest due first</option>
-            <option value="deal-desc">Biggest deal first</option>
-            <option value="name-asc">Client A-Z</option>
-          </select>
+          <Dropdown label="Filter by status" value={filter} options={STATUS_FILTER_OPTIONS} onChange={setFilter} />
+          <Dropdown label="Sort entries" value={sort} options={SORT_OPTIONS} onChange={setSort} />
           <button className="print-button phone-hide" onClick={printReport}>
             Save as PDF
           </button>
@@ -1437,22 +1425,18 @@ function Editor({
             value={form.client}
             onChange={(event) => update("client", event.target.value)}
           />
-          <label className="field">
+          <div className="field">
             <span>Service type</span>
-            <input
-              list="service-options"
+            <SuggestInput
+              label="Service type"
               value={form.service}
+              options={serviceOptions}
               placeholder="Type or select service"
-              onChange={(event) => update("service", event.target.value)}
-              onBlur={(event) => rememberService(event.target.value)}
+              onChange={(value) => update("service", value)}
+              onCommit={rememberService}
             />
-            <datalist id="service-options">
-              {serviceOptions.map((service) => (
-                <option key={service} value={service} />
-              ))}
-            </datalist>
-          </label>
-          <label className="field">
+          </div>
+          <div className="field">
             <span>
               Status
               {form.startedDate ? (
@@ -1470,17 +1454,13 @@ function Editor({
                 </button>
               ) : null}
             </span>
-            <select
+            <Dropdown
+              label="Status"
               value={form.status}
-              onChange={(event) =>
-                update("status", event.target.value as EntryStatus)
-              }
-            >
-              {STATUSES.map((status) => (
-                <option key={status}>{status}</option>
-              ))}
-            </select>
-          </label>
+              options={STATUS_OPTIONS}
+              onChange={(value) => update("status", value as EntryStatus)}
+            />
+          </div>
           <Field
             label="Deal amount"
             labelColor="#92400e"

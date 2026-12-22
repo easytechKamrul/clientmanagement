@@ -5,12 +5,19 @@ import Link from "next/link";
 import useSWR from "swr";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { FaBars, FaTimes } from "react-icons/fa";
+import { Dropdown } from "@/components/Dropdown";
 import { firebaseAuth } from "@/lib/firebase-client";
 import { api, verifyAdmin } from "@/lib/client-api";
 import { isIdleExpired, useIdleSignOut } from "@/lib/useIdleSignOut";
 import { money } from "@/lib/money";
 
 type NotificationStatus = "sent" | "failed";
+
+const STATUS_FILTER_OPTIONS = [
+  { value: "all", label: "All statuses" },
+  { value: "sent", label: "Sent" },
+  { value: "failed", label: "Failed" },
+];
 
 type NotificationItem = {
   _id: string;
@@ -216,17 +223,15 @@ export default function NotificationsPage() {
               placeholder="Search client, phone, event or message"
             />
             <div className="toolbar-filters">
-              <select
+              <Dropdown
+                label="Filter by status"
                 value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value as "all" | NotificationStatus);
+                options={STATUS_FILTER_OPTIONS}
+                onChange={(value) => {
+                  setStatusFilter(value as "all" | NotificationStatus);
                   setPage(1);
                 }}
-              >
-                <option value="all">All statuses</option>
-                <option value="sent">Sent</option>
-                <option value="failed">Failed</option>
-              </select>
+              />
               {notifications.length > 0 && (
                 <button className="danger delete-all-mobile" onClick={removeAll}>
                   Delete all
